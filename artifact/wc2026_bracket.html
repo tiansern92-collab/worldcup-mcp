@@ -42,21 +42,35 @@
   /* knockout tree */
   .bkh { font-size:15px; font-weight:600; margin:22px 0 2px; }
   .bksub { color:#666; font-size:11px; margin-bottom:10px; }
+  /* projected-route panel */
+  .route { margin:0 0 12px; }
+  .rhead { font-size:12px; color:#333; margin-bottom:6px; }
+  .rhead select { font:inherit; font-size:12px; padding:1px 5px; border:1px solid #d8d8d8; border-radius:4px; }
+  .rhint { color:#888; font-size:11px; }
+  .rsteps { display:flex; gap:6px; flex-wrap:wrap; }
+  .rstep { border:1px solid #ececec; border-radius:6px; padding:5px 8px; background:#fafafa; min-width:84px; }
+  .rstep .rlab { font-size:9px; color:#999; letter-spacing:.02em; }
+  .rstep .ropp { font-size:12px; font-weight:600; white-space:nowrap; }
   .bracket { display:flex; gap:4px; overflow-x:auto; padding-bottom:8px; align-items:stretch; position:relative; }
   .bkconn { position:absolute; top:0; left:0; pointer-events:none; z-index:0; }
   .bkcol { display:flex; flex-direction:column; flex:1 1 0; min-width:0; position:relative; z-index:1; }
   .bkcolbody { flex:1; display:flex; flex-direction:column; justify-content:space-around; gap:4px; }
   .bkcolhead { font-size:10px; color:#888; letter-spacing:.03em; text-align:center; margin-bottom:4px; }
-  .bkleaf { border:1px solid #e3e3e3; border-left:3px solid #9aa0a6; border-radius:5px; padding:3px 6px;
-            background:#fff; display:flex; align-items:center; gap:5px; }
-  .bkleaf .mn { color:#999; font-size:9px; width:18px; flex:0 0 auto; }
-  .bkleaf .fl { font-size:14px; }
-  .bkleaf .vs { color:#ccc; }
-  .bknode { border:1px solid #e8e8e8; border-radius:5px; padding:4px 6px; background:#fafafa; color:#555; text-align:center; }
-  .bknode .lab { font-size:9px; color:#999; }
-  .bknode .sub { font-size:10px; font-weight:600; }
-  .bkfinal { display:flex; flex-direction:column; justify-content:center; flex:1.2 1 0; min-width:0; position:relative; z-index:1; }
-  .bktrophy { border:2px solid #e0a106; border-radius:7px; padding:10px 8px; background:#fffaf0; text-align:center; }
+  .bkleaf { border:1px solid #e3e3e3; border-left:3px solid #9aa0a6; border-radius:5px; padding:2px 4px; background:#fff; }
+  .bkleaf.selrow { background:#fff3cd; border-color:#e0a106; }
+  .bkleaf .mn { color:#aaa; font-size:8px; }
+  .bknode { border:1px solid #e8e8e8; border-radius:5px; padding:2px 4px; background:#fafafa; }
+  .bknode.path { border-color:#e0a106; box-shadow:0 0 0 1px #e0a106; background:#fffdf5; }
+  .vsep { height:1px; background:#eee; margin:1px 0; }
+  .bkteam { display:flex; align-items:center; gap:4px; cursor:pointer; border-radius:3px; padding:1px 2px; }
+  .bkteam .fl { font-size:12px; flex:0 0 auto; }
+  .bkteam .tn { font-size:9px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#9a9a9a; }
+  .bkteam.win .tn { color:#1a1a1a; font-weight:700; }
+  .bkteam.sel { background:#fff3cd; }
+  .bkteam.sel .tn { color:#7a5b00; font-weight:700; }
+  .bkfinal { display:flex; flex-direction:column; justify-content:center; flex:1.25 1 0; min-width:0; position:relative; z-index:1; }
+  .bktrophy { border:2px solid #e0a106; border-radius:7px; padding:6px; background:#fffaf0; text-align:center; }
+  .bktrophy .champ { font-size:8px; color:#8a6300; margin-top:3px; }
 </style>
 </head>
 <body>
@@ -80,7 +94,8 @@
   <div class="grid"><div id="leftcol"></div><div id="rightcol"></div></div>
 
   <div class="bkh">Route to the final</div>
-  <div class="bksub">How the 16 Round-of-32 ties feed forward. Winners advance left→right; downstream slots fill as matches are played (R32 Jun 28 · R16 Jul 3–6 · QF Jul 9–11 · SF Jul 14–15 · Final Jul 19).</div>
+  <div class="bksub">Projected bracket — each tie's <b>likely winner</b> (bold) is carried forward, ranked by current group-stage form. Pick a team below (or click any name) to trace its likely opponents. Real results will differ.</div>
+  <div class="route" id="route"></div>
   <div class="bracket" id="bracket"></div>
 
   <div class="note" id="note"></div>
@@ -207,29 +222,117 @@ function render(model){
 /* tolerate both 'c'/'l'/'o' (snapshot) and 'confirmed'/'likely'/'open' (live MCP) */
 function bkLvl(t){ const v=String((t&&t.level)||'o'); return v[0]==='c'?'c':v[0]==='l'?'l':'o'; }
 function bkMatchLevel(a,b){ const la=bkLvl(a),lb=bkLvl(b); return (la==='o'||lb==='o')?'o':(la==='c'&&lb==='c')?'c':'l'; }
-function bkLeaf(pair,i){
-  const lv = bkMatchLevel(pair[0],pair[1]);
-  return `<div class="bkleaf" data-bk="r32-${i}" style="border-left-color:${COL[lv]}"><span class="mn">M${i+1}</span>`+
-         `<span class="fl">${pair[0].flag}</span><span class="vs">/</span><span class="fl">${pair[1].flag}</span></div>`;
+
+/* ----- projection: rank teams by live group-stage form, advance the favourite ----- */
+let POWER = {};            // name -> strength score (set from standings)
+let CURRENT_MODEL = null;
+let SELECTED = 'England';  // team whose route we trace; click any name to change
+function setPower(standings){
+  POWER = {};
+  if(!standings) return;
+  for(const L of 'ABCDEFGHIJKL'){
+    const rows = standings[L]; if(!Array.isArray(rows)) continue;
+    for(const t of rows){ POWER[t.name] = (t.points||0)*1000 + (t.goalDifference||0)*10 + (t.goalsFor||0); }
+  }
 }
-function bkNode(id,lab,sub){ return `<div class="bknode" data-bk="${id}"><div class="lab">${lab}</div><div class="sub">${sub}</div></div>`; }
+function known(s){ return s && s.name && s.name!=='Best 3rd' && s.name!=='TBD'; }
+function slotFlag(s){ return (s && s.flag) ? s.flag : '❓'; }
+function powerOf(s){
+  if(!s) return -1;
+  if(POWER[s.name]!=null) return POWER[s.name];
+  const d = String(s.pos||'')[0];        // fallback: group winner > runner-up > third
+  return d==='1'?3000 : d==='2'?2000 : d==='3'?1000 : 0;
+}
+function projWin(a,b){
+  if(!known(a)) return known(b)?b:a;
+  if(!known(b)) return a;
+  return powerOf(a)>=powerOf(b) ? a : b;
+}
+function buildProjection(model){
+  const r32pairs = model.left.concat(model.right);     // 16 [a,b] in bracket order M1..M16
+  const r32w = r32pairs.map(p=>projWin(p[0],p[1]));
+  const r16w=[], qfw=[], sfw=[];
+  for(let i=0;i<8;i++) r16w.push(projWin(r32w[2*i], r32w[2*i+1]));
+  for(let i=0;i<4;i++) qfw.push(projWin(r16w[2*i], r16w[2*i+1]));
+  for(let i=0;i<2;i++) sfw.push(projWin(qfw[2*i], qfw[2*i+1]));
+  const champ = projWin(sfw[0], sfw[1]);
+  return { r32pairs, r32w, r16w, qfw, sfw, champ };
+}
+function selectedIndex(P){
+  for(let i=0;i<P.r32pairs.length;i++){
+    const [a,b]=P.r32pairs[i];
+    if((known(a)&&a.name===SELECTED)||(known(b)&&b.name===SELECTED)) return i;
+  }
+  return -1;
+}
 function bkCol(head,body){ return `<div class="bkcol"><div class="bkcolhead">${head}</div><div class="bkcolbody">${body}</div></div>`; }
+function teamCell(slot,opts){
+  opts=opts||{};
+  const nm = known(slot)?slot.name:'TBD';
+  const cls = 'bkteam'+(opts.win?' win':'')+(opts.sel?' sel':'');
+  return `<div class="${cls}" data-nm="${known(slot)?nm.replace(/"/g,'&quot;'):''}">`+
+         `<span class="fl">${slotFlag(slot)}</span><span class="tn">${nm}</span></div>`;
+}
 function renderBracket(model){
-  const r32 = model.left.concat(model.right);           // M1..M16 in bracket order
-  const colR32 = bkCol('Round of 32', r32.map(bkLeaf).join(''));
-  const r16 = [['M1','M2',89],['M3','M4',90],['M5','M6',93],['M7','M8',94],
-               ['M9','M10',91],['M11','M12',92],['M13','M14',95],['M15','M16',96]];
-  const colR16 = bkCol('Round of 16', r16.map((p,i)=>bkNode('r16-'+i,'Match '+p[2],'W'+p[0]+' · W'+p[1])).join(''));
-  const qf = [['M1–M4',97],['M5–M8',98],['M9–M12',99],['M13–M16',100]];
-  const colQF = bkCol('Quarter-finals', qf.map((q,i)=>bkNode('qf-'+i,'Match '+q[1],'winners '+q[0])).join(''));
-  const colSF = bkCol('Semi-finals',
-    bkNode('sf-0','Match 101','top half · M1–M8')+bkNode('sf-1','Match 102','bottom half · M9–M16'));
-  const colF = `<div class="bkfinal"><div class="bktrophy" data-bk="final-0"><div style="font-size:18px">🏆</div>`+
-    `<div style="font-size:11px;font-weight:600;color:#8a6300">Final · Match 104</div>`+
-    `<div style="font-size:10px;color:#999">W101 vs W102 · Jul 19</div></div></div>`;
+  CURRENT_MODEL = model;
+  const P = buildProjection(model);
+  const mi = selectedIndex(P);
+  const path = mi>=0 ? { r16: mi>>1, qf: mi>>2, sf: mi>>3 } : null;
+
+  const colR32 = bkCol('Round of 32', P.r32pairs.map((pair,i)=>{
+    const lv = bkMatchLevel(pair[0],pair[1]);
+    const sel = (known(pair[0])&&pair[0].name===SELECTED)||(known(pair[1])&&pair[1].name===SELECTED);
+    return `<div class="bkleaf${sel?' selrow':''}" data-bk="r32-${i}" style="border-left-color:${COL[lv]}">`+
+      `<span class="mn">M${i+1}</span>`+
+      teamCell(pair[0],{win:P.r32w[i]===pair[0],sel:known(pair[0])&&pair[0].name===SELECTED})+
+      teamCell(pair[1],{win:P.r32w[i]===pair[1],sel:known(pair[1])&&pair[1].name===SELECTED})+`</div>`;
+  }).join(''));
+
+  const roundCol=(head,winners,prev,level)=>{
+    let body='';
+    for(let j=0;j<winners.length;j++){
+      const a=prev[2*j], b=prev[2*j+1], w=winners[j], on=path&&path[level]===j;
+      body+=`<div class="bknode${on?' path':''}" data-bk="${level}-${j}">`+
+        teamCell(a,{win:w===a,sel:known(a)&&a.name===SELECTED})+`<div class="vsep"></div>`+
+        teamCell(b,{win:w===b,sel:known(b)&&b.name===SELECTED})+`</div>`;
+    }
+    return bkCol(head,body);
+  };
+  const colR16 = roundCol('Round of 16', P.r16w, P.r32w, 'r16');
+  const colQF  = roundCol('Quarter-finals', P.qfw, P.r16w, 'qf');
+  const colSF  = roundCol('Semi-finals', P.sfw, P.qfw, 'sf');
+  const colF = `<div class="bkfinal"><div class="bkcolhead">Final</div>`+
+    `<div class="bktrophy" data-bk="final-0"><div style="font-size:15px">🏆</div>`+
+    teamCell(P.sfw[0],{win:P.champ===P.sfw[0],sel:known(P.sfw[0])&&P.sfw[0].name===SELECTED})+`<div class="vsep"></div>`+
+    teamCell(P.sfw[1],{win:P.champ===P.sfw[1],sel:known(P.sfw[1])&&P.sfw[1].name===SELECTED})+
+    `<div class="champ">proj. winner: ${known(P.champ)?P.champ.name:'TBD'}</div></div></div>`;
+
   document.getElementById('bracket').innerHTML =
     `<svg class="bkconn" id="bkconn"></svg>` + colR32+colR16+colQF+colSF+colF;
+  renderRoute(P, mi);
+  document.querySelectorAll('#bracket .bkteam').forEach(el=>el.addEventListener('click',()=>{
+    const nm = el.getAttribute('data-nm'); if(nm){ SELECTED=nm; renderBracket(CURRENT_MODEL); }
+  }));
   requestAnimationFrame(drawBracketConnectors);
+}
+function renderRoute(P, mi){
+  const host = document.getElementById('route'); if(!host) return;
+  const names=[]; P.r32pairs.forEach(([a,b])=>{ if(known(a))names.push(a.name); if(known(b))names.push(b.name); });
+  const opts = names.map(n=>`<option ${n===SELECTED?'selected':''}>${n}</option>`).join('');
+  let steps='';
+  if(mi>=0){
+    const me = P.r32pairs[mi].find(s=>known(s)&&s.name===SELECTED);
+    const r32opp = P.r32pairs[mi].find(s=>s!==me);
+    const stp=(lab,opp)=>`<div class="rstep"><div class="rlab">${lab}</div>`+
+      `<div class="ropp">${known(opp)?slotFlag(opp)+' '+opp.name:'TBD'}</div></div>`;
+    steps = stp('Round of 32', r32opp)+stp('Round of 16', P.r32w[mi^1])+
+            stp('Quarter-final', P.r16w[(mi>>1)^1])+stp('Semi-final', P.qfw[(mi>>2)^1])+
+            stp('Final', P.sfw[(mi>>3)^1]);
+  }
+  host.innerHTML = `<div class="rhead">Projected opponents for <select id="rpick">${opts}</select>`+
+    `<span class="rhint"> — if they keep winning</span></div><div class="rsteps">${steps}</div>`;
+  const pick=document.getElementById('rpick');
+  if(pick) pick.addEventListener('change',e=>{ SELECTED=e.target.value; renderBracket(CURRENT_MODEL); });
 }
 /* draw elbow connectors child→parent by measuring rendered node positions */
 function drawBracketConnectors(){
@@ -298,6 +401,7 @@ async function init(){
       return;
     }
     const stale = (!Array.isArray(data) && data.stale) || false;
+    try { const sd = unwrap(await window.cowork.callMcpTool(TOOL_STANDINGS, {})); if(sd) setPower(sd); } catch(_e){}
     render(fromLiveRO32(data));
     const now = new Date().toLocaleTimeString();
     if(stale){
