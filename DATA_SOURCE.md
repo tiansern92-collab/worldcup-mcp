@@ -25,7 +25,13 @@ truncates responses (see below), so it cannot deliver all 12 groups without a Pr
   `playedGames/won/draw/lost/points/goalsFor/goalsAgainst/goalDifference/position`). That is
   exactly what `get_group_standings` needs. The only blocker is the registration-gated token,
   which a human must obtain (instant, free): <https://www.football-data.org/client/register>.
-- **Rate limit (free tier):** 10 requests/minute. The 60s in-memory cache keeps us to ~1 req/min.
+- **Knockout results (`get_knockout_results`):** the **same** free token also serves
+  `GET /v4/competitions/WC/matches`, which returns all 104 matches including the full knockout tree
+  (`LAST_32`×16, `LAST_16`×8, `QUARTER_FINALS`×4, `SEMI_FINALS`×2, `THIRD_PLACE`×1, `FINAL`×1) with
+  `status`, `score.{winner,duration,fullTime,penalties}` and teams (TBD until a round is played).
+  Verified live (HTTP 200). This is one extra GET per refresh on the same provider — no new source.
+- **Rate limit (free tier):** 10 requests/minute. The 60s in-memory caches (standings + matches)
+  keep us to ~2 req/min.
 - **Live-score lag:** football-data.org updates finished-match results and tables within a few
   minutes; it is **not** a second-by-second live-score feed. Treat freshness as **~1–5 min**.
 - **Free-tier ceiling:** competition `WC` is in the free plan; standings + matches endpoints are

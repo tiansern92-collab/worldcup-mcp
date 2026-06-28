@@ -64,6 +64,29 @@ async function main(): Promise<void> {
     },
   );
 
+  server.registerTool(
+    'get_knockout_results',
+    {
+      title: '2026 WC knockout results (R16 → final)',
+      description:
+        'The actual knockout tree: rounds.{r16,qf,sf,third,final}. Each match has ' +
+        'slotA/slotB (decided with team, or placeholder feeder), status ' +
+        '(scheduled|live|finished), score {a,b,(duration,penalties)} and winnerCode ' +
+        '(set when finished). Bracket wiring follows the official 2026 map; results ' +
+        'come from the live source where played, placeholders otherwise. ' +
+        'Includes stale/fetchedAt.',
+      inputSchema: {},
+    },
+    async () => {
+      const { rounds, stale, fetchedAt } = await service.getKnockoutResults();
+      const payload = { rounds, stale, fetchedAt };
+      return {
+        content: [{ type: 'text', text: JSON.stringify(payload) }],
+        structuredContent: payload,
+      };
+    },
+  );
+
   const transport = new StdioServerTransport();
   await server.connect(transport);
   // stderr only — stdout is the MCP channel.

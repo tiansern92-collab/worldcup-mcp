@@ -1,4 +1,4 @@
-import type { ProviderSnapshot } from '../types.js';
+import type { ProviderSnapshot, KnockoutSnapshot } from '../types.js';
 
 /**
  * Single seam the rest of the server depends on. Swap the source by
@@ -12,4 +12,10 @@ export interface StandingsProvider {
    * MUST throw on failure (the cache layer handles stale fallback).
    */
   fetch(): Promise<ProviderSnapshot>;
+  /**
+   * Optional: fetch the knockout-stage fixtures/results from the SAME source.
+   * Providers that can't supply knockout data simply omit this; the knockout
+   * tool then returns an all-placeholder tree. MUST throw on failure.
+   */
+  fetchKnockout?(): Promise<KnockoutSnapshot>;
 }

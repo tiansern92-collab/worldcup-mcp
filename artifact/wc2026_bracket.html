@@ -59,8 +59,15 @@
   .bkleaf { border:1px solid #e3e3e3; border-left:3px solid #9aa0a6; border-radius:5px; padding:2px 4px; background:#fff; }
   .bkleaf.selrow { background:#fff3cd; border-color:#e0a106; }
   .bkleaf .mn { color:#aaa; font-size:8px; }
-  .bknode { border:1px solid #e8e8e8; border-radius:5px; padding:2px 4px; background:#fafafa; }
+  .bknode { border:1px solid #e8e8e8; border-radius:5px; padding:2px 4px; background:#fafafa; position:relative; }
   .bknode.path { border-color:#e0a106; box-shadow:0 0 0 1px #e0a106; background:#fffdf5; }
+  .bknode.real, .bktrophy.real { border-color:#1f9d55; background:#eafaf0; }
+  .rbadge { display:inline-block; margin-top:2px; font-size:8px; font-weight:700; color:#0f6e2f;
+            background:#cdeed7; border-radius:3px; padding:0 4px; }
+  .rbadge.lv { color:#a32d2d; background:#f7d3d3; }
+  .rtag { font-size:8px; margin-top:2px; }
+  .rtag.act { color:#1f9d55; font-weight:700; }
+  .rtag.proj { color:#9a9a9a; }
   .vsep { height:1px; background:#eee; margin:1px 0; }
   .bkteam { display:flex; align-items:center; gap:4px; cursor:pointer; border-radius:3px; padding:1px 2px; }
   .bkteam .fl { font-size:12px; flex:0 0 auto; }
@@ -94,7 +101,7 @@
   <div class="grid"><div id="leftcol"></div><div id="rightcol"></div></div>
 
   <div class="bkh">Route to the final</div>
-  <div class="bksub">Projected bracket — each tie's <b>likely winner</b> (bold) is carried forward, ranked by current group-stage form. Pick a team below (or click any name) to trace its likely opponents. Real results will differ.</div>
+  <div class="bksub"><b>Green “result” boxes</b> are real played matches (score shown); muted boxes are a <b>projection</b> — the likely winner (bold) by current form, carried forward. Real results always override the projection. Pick a team (or click any name) to trace its opponents.</div>
   <div class="route" id="route"></div>
   <div class="bracket" id="bracket"></div>
 
@@ -110,6 +117,8 @@
    ============================================================ */
 const TOOL_RO32      = "mcp__worldcup__get_round_of_32";
 const TOOL_STANDINGS = "mcp__worldcup__get_group_standings";
+const TOOL_KO        = "mcp__worldcup__get_knockout_results";
+var KO = null; // {r16,qf,sf,third,final} from get_knockout_results, or null (projection only)
 
 /* ===== EMBEDDED FALLBACK SNAPSHOT (June 26, 2026) ===== */
 const SNAPSHOT = {
@@ -248,14 +257,34 @@ function projWin(a,b){
   if(!known(b)) return a;
   return powerOf(a)>=powerOf(b) ? a : b;
 }
+/* ----- real knockout results (from get_knockout_results) override projection ----- */
+function koNode(round, j){ return (KO && Array.isArray(KO[round]) && KO[round][j]) ? KO[round][j] : null; }
+function teamFromKoSlot(slot){
+  if(!slot || !slot.decided || !slot.team) return null;
+  const t=slot.team;
+  return { name:t.name, code:t.code, flag:flag(t.code), level:'confirmed', real:true };
+}
+/* real winner of a knockout node, only when that match is actually finished */
+function realWinner(round, j){
+  const n=koNode(round,j); if(!n || n.status!=='finished' || !n.winnerCode) return null;
+  const a=teamFromKoSlot(n.slotA), b=teamFromKoSlot(n.slotB);
+  return (a && a.code===n.winnerCode) ? a : (b && b.code===n.winnerCode) ? b : null;
+}
+/* real R32 winner i (0..15): read from the decided R16 slot it feeds */
+function realR32Winner(i){
+  const n=koNode('r16', i>>1); if(!n) return null;
+  return teamFromKoSlot((i%2===0)?n.slotA:n.slotB);
+}
+function statusOf(round,j){ const n=koNode(round,j); return n? n.status : 'scheduled'; }
 function buildProjection(model){
   const r32pairs = model.left.concat(model.right);     // 16 [a,b] in bracket order M1..M16
-  const r32w = r32pairs.map(p=>projWin(p[0],p[1]));
+  // real R32 winner where the R32 match is finished, else projected favourite
+  const r32w = r32pairs.map((p,i)=> realR32Winner(i) || projWin(p[0],p[1]));
   const r16w=[], qfw=[], sfw=[];
-  for(let i=0;i<8;i++) r16w.push(projWin(r32w[2*i], r32w[2*i+1]));
-  for(let i=0;i<4;i++) qfw.push(projWin(r16w[2*i], r16w[2*i+1]));
-  for(let i=0;i<2;i++) sfw.push(projWin(qfw[2*i], qfw[2*i+1]));
-  const champ = projWin(sfw[0], sfw[1]);
+  for(let i=0;i<8;i++) r16w.push(realWinner('r16',i) || projWin(r32w[2*i], r32w[2*i+1]));
+  for(let i=0;i<4;i++) qfw.push(realWinner('qf',i)  || projWin(r16w[2*i], r16w[2*i+1]));
+  for(let i=0;i<2;i++) sfw.push(realWinner('sf',i)  || projWin(qfw[2*i], qfw[2*i+1]));
+  const champ = realWinner('final',0) || projWin(sfw[0], sfw[1]);
   return { r32pairs, r32w, r16w, qfw, sfw, champ };
 }
 function selectedIndex(P){
@@ -284,28 +313,33 @@ function renderBracket(model){
     const sel = (known(pair[0])&&pair[0].name===SELECTED)||(known(pair[1])&&pair[1].name===SELECTED);
     return `<div class="bkleaf${sel?' selrow':''}" data-bk="r32-${i}" style="border-left-color:${COL[lv]}">`+
       `<span class="mn">M${i+1}</span>`+
-      teamCell(pair[0],{win:P.r32w[i]===pair[0],sel:known(pair[0])&&pair[0].name===SELECTED})+
-      teamCell(pair[1],{win:P.r32w[i]===pair[1],sel:known(pair[1])&&pair[1].name===SELECTED})+`</div>`;
+      teamCell(pair[0],{win:sameTeam(P.r32w[i],pair[0]),sel:known(pair[0])&&pair[0].name===SELECTED})+
+      teamCell(pair[1],{win:sameTeam(P.r32w[i],pair[1]),sel:known(pair[1])&&pair[1].name===SELECTED})+`</div>`;
   }).join(''));
 
   const roundCol=(head,winners,prev,level)=>{
     let body='';
     for(let j=0;j<winners.length;j++){
       const a=prev[2*j], b=prev[2*j+1], w=winners[j], on=path&&path[level]===j;
-      body+=`<div class="bknode${on?' path':''}" data-bk="${level}-${j}">`+
-        teamCell(a,{win:w===a,sel:known(a)&&a.name===SELECTED})+`<div class="vsep"></div>`+
-        teamCell(b,{win:w===b,sel:known(b)&&b.name===SELECTED})+`</div>`;
+      const st=statusOf(level,j), fin=st==='finished', live=st==='live';
+      const badge = fin?`<span class="rbadge">${scoreText(level,j)||'FT'}</span>`
+                   :(live?`<span class="rbadge lv">LIVE</span>`:'');
+      body+=`<div class="bknode${on?' path':''}${fin?' real':''}" data-bk="${level}-${j}">`+
+        teamCell(a,{win:sameTeam(w,a),sel:known(a)&&a.name===SELECTED})+`<div class="vsep"></div>`+
+        teamCell(b,{win:sameTeam(w,b),sel:known(b)&&b.name===SELECTED})+badge+`</div>`;
     }
     return bkCol(head,body);
   };
   const colR16 = roundCol('Round of 16', P.r16w, P.r32w, 'r16');
   const colQF  = roundCol('Quarter-finals', P.qfw, P.r16w, 'qf');
   const colSF  = roundCol('Semi-finals', P.sfw, P.qfw, 'sf');
+  const finFin = statusOf('final',0)==='finished';
   const colF = `<div class="bkfinal"><div class="bkcolhead">Final</div>`+
-    `<div class="bktrophy" data-bk="final-0"><div style="font-size:15px">🏆</div>`+
-    teamCell(P.sfw[0],{win:P.champ===P.sfw[0],sel:known(P.sfw[0])&&P.sfw[0].name===SELECTED})+`<div class="vsep"></div>`+
-    teamCell(P.sfw[1],{win:P.champ===P.sfw[1],sel:known(P.sfw[1])&&P.sfw[1].name===SELECTED})+
-    `<div class="champ">proj. winner: ${known(P.champ)?P.champ.name:'TBD'}</div></div></div>`;
+    `<div class="bktrophy${finFin?' real':''}" data-bk="final-0"><div style="font-size:15px">🏆</div>`+
+    teamCell(P.sfw[0],{win:sameTeam(P.champ,P.sfw[0]),sel:known(P.sfw[0])&&P.sfw[0].name===SELECTED})+`<div class="vsep"></div>`+
+    teamCell(P.sfw[1],{win:sameTeam(P.champ,P.sfw[1]),sel:known(P.sfw[1])&&P.sfw[1].name===SELECTED})+
+    (finFin?`<span class="rbadge">${scoreText('final',0)||'FT'}</span>`:'')+
+    `<div class="champ">${finFin?'champion':'proj. winner'}: ${known(P.champ)?P.champ.name:'TBD'}</div></div></div>`;
 
   document.getElementById('bracket').innerHTML =
     `<svg class="bkconn" id="bkconn"></svg>` + colR32+colR16+colQF+colSF+colF;
@@ -315,6 +349,13 @@ function renderBracket(model){
   }));
   requestAnimationFrame(drawBracketConnectors);
 }
+function sameTeam(x,y){ return !!(known(x)&&known(y)&&x.name===y.name); }
+function scoreText(round,j){
+  const n=koNode(round,j); if(!n||!n.score||n.score.a==null) return '';
+  let s=n.score.a+'–'+n.score.b;
+  if(n.score.penalties) s+=` (${n.score.penalties.a}-${n.score.penalties.b}p)`;
+  return s;
+}
 function renderRoute(P, mi){
   const host = document.getElementById('route'); if(!host) return;
   const names=[]; P.r32pairs.forEach(([a,b])=>{ if(known(a))names.push(a.name); if(known(b))names.push(b.name); });
@@ -323,14 +364,19 @@ function renderRoute(P, mi){
   if(mi>=0){
     const me = P.r32pairs[mi].find(s=>known(s)&&s.name===SELECTED);
     const r32opp = P.r32pairs[mi].find(s=>s!==me);
-    const stp=(lab,opp)=>`<div class="rstep"><div class="rlab">${lab}</div>`+
-      `<div class="ropp">${known(opp)?slotFlag(opp)+' '+opp.name:'TBD'}</div></div>`;
-    steps = stp('Round of 32', r32opp)+stp('Round of 16', P.r32w[mi^1])+
-            stp('Quarter-final', P.r16w[(mi>>1)^1])+stp('Semi-final', P.qfw[(mi>>2)^1])+
-            stp('Final', P.sfw[(mi>>3)^1]);
+    const isReal = o => !!(o && o.real);
+    const stp=(lab,opp,actual)=>`<div class="rstep"><div class="rlab">${lab}</div>`+
+      `<div class="ropp">${known(opp)?slotFlag(opp)+' '+opp.name:'TBD'}</div>`+
+      `<div class="rtag ${actual?'act':'proj'}">${known(opp)?(actual?'actual':'projected'):''}</div></div>`;
+    steps = stp('Round of 32', r32opp, true)+
+            stp('Round of 16', P.r32w[mi^1], isReal(P.r32w[mi^1]))+
+            stp('Quarter-final', P.r16w[(mi>>1)^1], isReal(P.r16w[(mi>>1)^1]))+
+            stp('Semi-final', P.qfw[(mi>>2)^1], isReal(P.qfw[(mi>>2)^1]))+
+            stp('Final', P.sfw[(mi>>3)^1], isReal(P.sfw[(mi>>3)^1]));
   }
-  host.innerHTML = `<div class="rhead">Projected opponents for <select id="rpick">${opts}</select>`+
-    `<span class="rhint"> — if they keep winning</span></div><div class="rsteps">${steps}</div>`;
+  host.innerHTML = `<div class="rhead">Likely opponents for <select id="rpick">${opts}</select>`+
+    `<span class="rhint"> — actual once played, else projected if they keep winning</span></div>`+
+    `<div class="rsteps">${steps}</div>`;
   const pick=document.getElementById('rpick');
   if(pick) pick.addEventListener('change',e=>{ SELECTED=e.target.value; renderBracket(CURRENT_MODEL); });
 }
@@ -402,6 +448,7 @@ async function init(){
     }
     const stale = (!Array.isArray(data) && data.stale) || false;
     try { const sd = unwrap(await window.cowork.callMcpTool(TOOL_STANDINGS, {})); if(sd) setPower(sd); } catch(_e){}
+    try { const kd = unwrap(await window.cowork.callMcpTool(TOOL_KO, {})); if(kd && kd.rounds) KO = kd.rounds; } catch(_e){}
     render(fromLiveRO32(data));
     const now = new Date().toLocaleTimeString();
     if(stale){

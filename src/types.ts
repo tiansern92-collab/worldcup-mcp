@@ -2,6 +2,81 @@ import type { GroupLetter } from './draw.js';
 
 export type Confidence = 'confirmed' | 'likely' | 'open';
 
+// ---- Knockout (actual results) -------------------------------------------
+
+export type KnockoutStage =
+  | 'LAST_32'
+  | 'LAST_16'
+  | 'QUARTER_FINALS'
+  | 'SEMI_FINALS'
+  | 'THIRD_PLACE'
+  | 'FINAL';
+
+export type MatchStatus = 'scheduled' | 'live' | 'finished';
+
+export interface KnockoutScore {
+  a: number | null;
+  b: number | null;
+  /** REGULAR | EXTRA_TIME | PENALTY_SHOOTOUT (passed through from the provider). */
+  duration?: string;
+  /** only present when a shootout was played. */
+  penalties?: { a: number; b: number };
+}
+
+/** Provider-normalized knockout fixture (one real match). */
+export interface NormalizedKnockoutMatch {
+  id: number;
+  stage: KnockoutStage;
+  status: MatchStatus;
+  utcDate: string;
+  home: { name: string; code: string } | null;
+  away: { name: string; code: string } | null;
+  score: KnockoutScore;
+  /** ISO-2 / GB_* code of the winner; only when status === 'finished'. */
+  winnerCode: string | null;
+}
+
+export interface KnockoutSnapshot {
+  matches: NormalizedKnockoutMatch[];
+  fetchedAt: string;
+}
+
+// ---- Knockout tool output (mirrors get_round_of_32 slot shape) -------------
+
+export interface KnockoutTeam {
+  name: string;
+  code: string;
+  confidence: Confidence;
+}
+export type KnockoutSlot =
+  | { posCode: string; decided: true; team: KnockoutTeam }
+  | { posCode: string; decided: false; feeder: string };
+
+export interface KnockoutMatchOut {
+  match: number;
+  posA: string;
+  posB: string;
+  slotA: KnockoutSlot;
+  slotB: KnockoutSlot;
+  status: MatchStatus;
+  score: KnockoutScore | null;
+  winnerCode: string | null;
+}
+
+export interface KnockoutRounds {
+  r16: KnockoutMatchOut[];
+  qf: KnockoutMatchOut[];
+  sf: KnockoutMatchOut[];
+  third: KnockoutMatchOut[];
+  final: KnockoutMatchOut[];
+}
+
+export interface KnockoutResult {
+  rounds: KnockoutRounds;
+  stale: boolean;
+  fetchedAt: string;
+}
+
 /** A normalized standings row, provider-agnostic. */
 export interface TeamStanding {
   name: string;

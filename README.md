@@ -71,6 +71,21 @@ Returns `{ matches: [...16], stale, fetchedAt }`. Each match:
   **complete**; then the top-8 thirds are ranked by **points → goal difference → goals scored** and
   allocated to slots honoring each slot's `eligibleGroups`.
 
+### `get_knockout_results`
+Returns `{ rounds, stale, fetchedAt }` where `rounds` is `{ r16:[…8], qf:[…4], sf:[…2],
+third:[…1], final:[…1] }`. Each match: `{ match, posA, posB, slotA, slotB, status, score,
+winnerCode }`:
+- `slotA`/`slotB` mirror the `get_round_of_32` shape: `{ posCode, decided:true,
+  team:{name,code,confidence} }` once the feeding match is finished, else `{ posCode,
+  decided:false, feeder }` (a label like `"R32 M12"` / `"R16 #89"`).
+- `status` ∈ `scheduled | live | finished`; `score` is `{ a, b, duration?, penalties? }` or `null`;
+  `winnerCode` is set **only** when `status === "finished"`.
+- **Bracket wiring is ours** (the official 2026 map: R32 ties M1..M16 feed forward as consecutive
+  pairs → R16 → QF → SF → final); **results are overlaid from the live source** by matching teams.
+  Match numbers use the official 89–104. See [`src/logic/knockout.ts`](./src/logic/knockout.ts).
+- Real winners propagate: a slot fills as soon as its feeding match is finished, otherwise it stays
+  a placeholder. If the provider can't supply knockout data, every node is a placeholder + `stale`.
+
 ### `confidence` classifier
 `confirmed` = mathematically locked at the exact rank (every other team is clearly above or clearly
 below given remaining fixtures; reachable-point ties count as not-yet-separated, so it never
@@ -84,9 +99,13 @@ expects:
 
 - `mcp__worldcup__get_group_standings`
 - `mcp__worldcup__get_round_of_32`
+- `mcp__worldcup__get_knockout_results`
 
-These are already the defaults in [`wc2026_bracket.html`](../wc2026_bracket.html)
-(`TOOL_STANDINGS` / `TOOL_RO32`). If you register under a different key, update those two constants.
+These are already the defaults in [`artifact/wc2026_bracket.html`](./artifact/wc2026_bracket.html)
+(`TOOL_STANDINGS` / `TOOL_RO32` / `TOOL_KO`). If you register under a different key, update those
+constants. The artifact renders the live R32 + a projected bracket, and overlays **real** knockout
+results from `get_knockout_results` once matches are played (green "result" boxes with scores;
+muted boxes remain projections).
 
 MCP config block (Claude Desktop `claude_desktop_config.json` → `mcpServers`, or the Cowork MCP
 config). Use the **built** entry for stability:

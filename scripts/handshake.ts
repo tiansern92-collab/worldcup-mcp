@@ -28,6 +28,15 @@ function unwrap(result: any): any {
   }
 }
 
+function validKnockoutSlot(s: any): boolean {
+  if (!s || typeof s !== 'object' || typeof s.posCode !== 'string') return false;
+  if (s.decided === true) {
+    return s.team && typeof s.team.name === 'string' && typeof s.team.code === 'string' &&
+      ['confirmed', 'likely', 'open'].includes(s.team.confidence);
+  }
+  if (s.decided === false) return typeof s.feeder === 'string';
+  return false;
+}
 function validSlot(s: any): boolean {
   if (!s || typeof s !== 'object' || typeof s.posCode !== 'string') return false;
   if (s.decided === true) {
@@ -83,6 +92,27 @@ async function main(): Promise<void> {
     for (const L of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L']) {
       check(Array.isArray(gs[L]), `standings group ${L} is not an array`);
     }
+  }
+
+  // ---- get_knockout_results ----
+  check(names.includes('get_knockout_results'), 'missing tool get_knockout_results');
+  const ko = unwrap(await client.callTool({ name: 'get_knockout_results', arguments: {} }));
+  check(!!ko, 'get_knockout_results returned nothing parseable');
+  if (ko) {
+    const counts: Record<string, number> = { r16: 8, qf: 4, sf: 2, third: 1, final: 1 };
+    for (const [round, n] of Object.entries(counts)) {
+      const arr = ko.rounds?.[round];
+      check(Array.isArray(arr) && arr.length === n, `knockout.${round} should have ${n} (got ${arr?.length})`);
+      for (const m of arr ?? []) {
+        check(typeof m.match === 'number', `knockout ${round} match number missing`);
+        check(['scheduled', 'live', 'finished'].includes(m.status), `knockout ${round} bad status ${m.status}`);
+        check(validKnockoutSlot(m.slotA), `knockout ${round} #${m.match} bad slotA`);
+        check(validKnockoutSlot(m.slotB), `knockout ${round} #${m.match} bad slotB`);
+        if (m.status !== 'finished') check(m.winnerCode == null, `knockout ${round} #${m.match} winner set while not finished`);
+      }
+    }
+    check(typeof ko.fetchedAt === 'string', 'knockout.fetchedAt missing');
+    check(typeof ko.stale === 'boolean', 'knockout.stale missing');
   }
 
   await client.close();

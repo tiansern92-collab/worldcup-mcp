@@ -1,6 +1,57 @@
 import type { StandingsProvider } from './providers/types.js';
 import type { ProviderSnapshot } from './types.js';
 
+/**
+ * Generic TTL cache with last-good-on-error fallback. Wraps any async fetch fn.
+ * Never throws: serves last good (marked stale) on error, or null if nothing yet.
+ */
+export class TtlCache<T> {
+  private lastGood: T | null = null;
+  private lastFetchMs = 0;
+  private inflight: Promise<void> | null = null;
+
+  constructor(
+    private readonly fn: () => Promise<T>,
+    private readonly ttlMs = 60_000,
+    private readonly label = 'ttl-cache',
+  ) {}
+
+  async get(): Promise<{ value: T | null; stale: boolean }> {
+    const fresh = Date.now() - this.lastFetchMs < this.ttlMs;
+    if (this.lastGood && fresh) return { value: this.lastGood, stale: false };
+
+    if (!this.inflight) {
+      this.inflight = this.refresh().finally(() => {
+        this.inflight = null;
+      });
+    }
+    try {
+      await this.inflight;
+    } catch {
+      // handled below via lastGood
+    }
+    if (this.lastGood) {
+      return { value: this.lastGood, stale: Date.now() - this.lastFetchMs >= this.ttlMs };
+    }
+    return { value: null, stale: true };
+  }
+
+  private async refresh(): Promise<void> {
+    try {
+      this.lastGood = await this.fn();
+      this.lastFetchMs = Date.now();
+    } catch (err) {
+      this.lastFetchMs = Date.now();
+      console.error(
+        `[cache] "${this.label}" fetch failed: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+      throw err;
+    }
+  }
+}
+
 export interface CachedResult {
   snapshot: ProviderSnapshot | null;
   /** true if serving a fallback (last-good after an error, or nothing yet). */
