@@ -42,20 +42,20 @@
   /* knockout tree */
   .bkh { font-size:15px; font-weight:600; margin:22px 0 2px; }
   .bksub { color:#666; font-size:11px; margin-bottom:10px; }
-  .bracket { display:flex; gap:6px; overflow-x:auto; padding-bottom:8px; align-items:stretch; position:relative; }
+  .bracket { display:flex; gap:4px; overflow-x:auto; padding-bottom:8px; align-items:stretch; position:relative; }
   .bkconn { position:absolute; top:0; left:0; pointer-events:none; z-index:0; }
-  .bkcol { display:flex; flex-direction:column; flex:1; min-width:108px; position:relative; z-index:1; }
+  .bkcol { display:flex; flex-direction:column; flex:1 1 0; min-width:0; position:relative; z-index:1; }
   .bkcolbody { flex:1; display:flex; flex-direction:column; justify-content:space-around; gap:4px; }
   .bkcolhead { font-size:10px; color:#888; letter-spacing:.03em; text-align:center; margin-bottom:4px; }
   .bkleaf { border:1px solid #e3e3e3; border-left:3px solid #9aa0a6; border-radius:5px; padding:3px 6px;
             background:#fff; display:flex; align-items:center; gap:5px; }
-  .bkleaf .mn { color:#999; font-size:9px; width:24px; flex:0 0 auto; }
+  .bkleaf .mn { color:#999; font-size:9px; width:18px; flex:0 0 auto; }
   .bkleaf .fl { font-size:14px; }
   .bkleaf .vs { color:#ccc; }
   .bknode { border:1px solid #e8e8e8; border-radius:5px; padding:4px 6px; background:#fafafa; color:#555; text-align:center; }
   .bknode .lab { font-size:9px; color:#999; }
   .bknode .sub { font-size:10px; font-weight:600; }
-  .bkfinal { display:flex; flex-direction:column; justify-content:center; flex:1.1; min-width:108px; position:relative; z-index:1; }
+  .bkfinal { display:flex; flex-direction:column; justify-content:center; flex:1.2 1 0; min-width:0; position:relative; z-index:1; }
   .bktrophy { border:2px solid #e0a106; border-radius:7px; padding:10px 8px; background:#fffaf0; text-align:center; }
 </style>
 </head>
@@ -204,8 +204,11 @@ function render(model){
    R32 ties M1..M16 (left col = M1..M8, right col = M9..M16) feed forward as
    consecutive pairs: (M1,M2)→R16, (M1..M4)→QF, (M1..M8)→SF1, all→Final.
    Official match numbers: R16 89-96, QF 97-100, SF 101/102, Final 104. */
+/* tolerate both 'c'/'l'/'o' (snapshot) and 'confirmed'/'likely'/'open' (live MCP) */
+function bkLvl(t){ const v=String((t&&t.level)||'o'); return v[0]==='c'?'c':v[0]==='l'?'l':'o'; }
+function bkMatchLevel(a,b){ const la=bkLvl(a),lb=bkLvl(b); return (la==='o'||lb==='o')?'o':(la==='c'&&lb==='c')?'c':'l'; }
 function bkLeaf(pair,i){
-  const lv = matchLevel(pair[0],pair[1]);
+  const lv = bkMatchLevel(pair[0],pair[1]);
   return `<div class="bkleaf" data-bk="r32-${i}" style="border-left-color:${COL[lv]}"><span class="mn">M${i+1}</span>`+
          `<span class="fl">${pair[0].flag}</span><span class="vs">/</span><span class="fl">${pair[1].flag}</span></div>`;
 }
