@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WC 2026 — Round of 32 Tracker</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:18px; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+         background:#fff; color:#1a1a1a; font-size:13px; line-height:1.4; }
+  h1 { font-size:18px; margin:0 0 2px; }
+  .sub { color:#666; font-size:12px; margin-bottom:12px; }
+  /* status banner */
+  .banner { display:flex; align-items:flex-start; gap:8px; padding:9px 11px; border-radius:7px;
+            font-size:12px; margin-bottom:14px; border:1px solid #e3e3e3; background:#f7f7f7; }
+  .banner .bdot { width:9px; height:9px; border-radius:50%; margin-top:4px; flex:0 0 auto; background:#9aa0a6; }
+  .banner.live { background:#eafaf0; border-color:#bfe8cf; }
+  .banner.live .bdot { background:#1f9d55; }
+  .banner.warn { background:#fdf6e3; border-color:#f0e0a8; }
+  .banner.warn .bdot { background:#e0a106; }
+  .banner b { font-weight:600; }
+  .banner .advice { color:#555; }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:11px; margin-bottom:14px; }
+  .legend span { display:inline-flex; align-items:center; gap:5px; }
+  .dot { width:11px; height:11px; border-radius:2px; display:inline-block; }
+  .controls { margin-bottom:14px; }
+  .controls button { font:inherit; font-size:11px; padding:4px 10px; margin-right:6px;
+    border:1px solid #d8d8d8; background:#f6f6f6; border-radius:5px; cursor:pointer; }
+  .controls button.active { background:#1a1a1a; color:#fff; border-color:#1a1a1a; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  @media (max-width:560px){ .grid { grid-template-columns:1fr; } }
+  .card { border:1px solid #e3e3e3; border-radius:7px; padding:7px 9px; background:#fff; border-left:4px solid #9aa0a6; }
+  .mlabel { font-size:10px; color:#888; margin-bottom:3px; }
+  .team { display:flex; align-items:center; gap:7px; padding:3px 0; }
+  .flag { font-size:16px; width:22px; text-align:center; }
+  .name { flex:1; font-weight:600; }
+  .name.tbd { font-weight:400; opacity:.7; }
+  .pos { font-size:10px; color:#777; background:#f0f0f0; padding:1px 5px; border-radius:3px; }
+  .divider { height:1px; background:#eee; margin:2px 0; }
+  .note { margin-top:16px; font-size:11px; color:#777; border-top:1px solid #eee; padding-top:10px; }
+  /* knockout tree */
+  .bkh { font-size:15px; font-weight:600; margin:22px 0 2px; }
+  .bksub { color:#666; font-size:11px; margin-bottom:10px; }
+  .bracket { display:flex; gap:6px; overflow-x:auto; padding-bottom:8px; align-items:stretch; position:relative; }
+  .bkconn { position:absolute; top:0; left:0; pointer-events:none; z-index:0; }
+  .bkcol { display:flex; flex-direction:column; flex:1; min-width:108px; position:relative; z-index:1; }
+  .bkcolbody { flex:1; display:flex; flex-direction:column; justify-content:space-around; gap:4px; }
+  .bkcolhead { font-size:10px; color:#888; letter-spacing:.03em; text-align:center; margin-bottom:4px; }
+  .bkleaf { border:1px solid #e3e3e3; border-left:3px solid #9aa0a6; border-radius:5px; padding:3px 6px;
+            background:#fff; display:flex; align-items:center; gap:5px; }
+  .bkleaf .mn { color:#999; font-size:9px; width:24px; flex:0 0 auto; }
+  .bkleaf .fl { font-size:14px; }
+  .bkleaf .vs { color:#ccc; }
+  .bknode { border:1px solid #e8e8e8; border-radius:5px; padding:4px 6px; background:#fafafa; color:#555; text-align:center; }
+  .bknode .lab { font-size:9px; color:#999; }
+  .bknode .sub { font-size:10px; font-weight:600; }
+  .bkfinal { display:flex; flex-direction:column; justify-content:center; flex:1.1; min-width:108px; position:relative; z-index:1; }
+  .bktrophy { border:2px solid #e0a106; border-radius:7px; padding:10px 8px; background:#fffaf0; text-align:center; }
+</style>
+</head>
+<body>
+  <h1>2026 World Cup — Round of 32 Tracker</h1>
+  <div class="sub">Bracket positions from the official draw. Each box shows the team currently holding that slot, color-coded by how settled it is.</div>
+
+  <div class="banner" id="banner"><span class="bdot"></span><div id="bannertext">Checking for live data…</div></div>
+
+  <div class="legend">
+    <span><span class="dot" style="background:#1f9d55"></span>Confirmed (locked)</span>
+    <span><span class="dot" style="background:#e0a106"></span>Likely (not clinched)</span>
+    <span><span class="dot" style="background:#9aa0a6"></span>Open / best-third TBD</span>
+  </div>
+
+  <div class="controls">
+    <button data-f="all" class="active">All 16</button>
+    <button data-f="confirmed">Confirmed only</button>
+    <button data-f="open">Unsettled only</button>
+  </div>
+
+  <div class="grid"><div id="leftcol"></div><div id="rightcol"></div></div>
+
+  <div class="bkh">Route to the final</div>
+  <div class="bksub">How the 16 Round-of-32 ties feed forward. Winners advance left→right; downstream slots fill as matches are played (R32 Jun 28 · R16 Jul 3–6 · QF Jul 9–11 · SF Jul 14–15 · Final Jul 19).</div>
+  <div class="bracket" id="bracket"></div>
+
+  <div class="note" id="note"></div>
+
+<script>
+/* ============================================================
+   LIVE MCP WIRING
+   These two constants must match the tool names your World Cup
+   MCP registers once it's connected to Cowork. They are usually
+   "mcp__<server-slug>__<tool>". Edit them to match, or the
+   artifact will fall back to the embedded snapshot below.
+   ============================================================ */
+const TOOL_RO32      = "mcp__worldcup__get_round_of_32";
+const TOOL_STANDINGS = "mcp__worldcup__get_group_standings";
+
+/* ===== EMBEDDED FALLBACK SNAPSHOT (June 26, 2026) ===== */
+const SNAPSHOT = {
+  asOf: "June 26, 2026",
+  teams: {
+    mex:['🇲🇽','Mexico','1A','c'], rsa:['🇿🇦','South Africa','2A','c'],
+    sui:['🇨🇭','Switzerland','1B','c'], can:['🇨🇦','Canada','2B','c'],
+    bra:['🇧🇷','Brazil','1C','c'], mar:['🇲🇦','Morocco','2C','c'],
+    usa:['🇺🇸','USA','1D','c'], aus:['🇦🇺','Australia','2D','l'],
+    ger:['🇩🇪','Germany','1E','l'], civ:['🇨🇮','Ivory Coast','2E','l'],
+    ned:['🇳🇱','Netherlands','1F','o'], jpn:['🇯🇵','Japan','2F','o'],
+    egy:['🇪🇬','Egypt','1G','o'], irn:['🇮🇷','Iran','2G','o'],
+    esp:['🇪🇸','Spain','1H','l'], uru:['🇺🇾','Uruguay','2H','o'],
+    fra:['🇫🇷','France','1I','c'], nor:['🇳🇴','Norway','2I','c'],
+    arg:['🇦🇷','Argentina','1J','c'], aut:['🇦🇹','Austria','2J','o'],
+    col:['🇨🇴','Colombia','1K','c'], por:['🇵🇹','Portugal','2K','l'],
+    eng:['🏴󠁧󠁢󠁥󠁮󠁧󠁿','England','1L','o'], gha:['🇬🇭','Ghana','2L','o'],
+    t1:['❓','Best 3rd','3 A/B/C/D/F','o'], t2:['❓','Best 3rd','3 C/D/F/G/H','o'],
+    t3:['❓','Best 3rd','3 B/E/F/I/J','o'], t4:['❓','Best 3rd','3 A/E/H/I/J','o'],
+    t5:['❓','Best 3rd','3 C/E/F/H/I','o'], t6:['❓','Best 3rd','3 E/H/I/J/K','o'],
+    t7:['❓','Best 3rd','3 E/F/G/I/J','o'], t8:['❓','Best 3rd','3 D/E/I/J/L','o'],
+  },
+  left:  [['ger','t1'],['fra','t2'],['rsa','can'],['ned','mar'],['por','gha'],['esp','aut'],['usa','t3'],['egy','t4']],
+  right: [['bra','jpn'],['civ','nor'],['mex','t5'],['eng','t6'],['arg','uru'],['aus','irn'],['sui','t7'],['col','t8']],
+  note: "Confirmed slots are mathematically locked. Best-third boxes stay grey until all 12 groups finish (June 27). Watch Group G — Belgium currently third and at risk."
+};
+/* Bracket position map (slot order is fixed; only the teams change) */
+const SLOTS = {
+  left:  [['1E','3 A/B/C/D/F'],['1I','3 C/D/F/G/H'],['2A','2B'],['1F','2C'],['2K','2L'],['1H','2J'],['1D','3 B/E/F/I/J'],['1G','3 A/E/H/I/J']],
+  right: [['1C','2F'],['2E','2I'],['1A','3 C/E/F/H/I'],['1L','3 E/H/I/J/K'],['1J','2H'],['2D','2G'],['1B','3 E/F/G/I/J'],['1K','3 D/E/I/J/L']]
+};
+
+const COL = {c:'#1f9d55', l:'#e0a106', o:'#9aa0a6'};
+
+/* code (ISO-2) -> emoji flag, with overrides for home nations / odd codes */
+const FLAG_OVERRIDE = { GB_ENG:'🏴󠁧󠁢󠁥󠁮󠁧󠁿', ENG:'🏴󠁧󠁢󠁥󠁮󠁧󠁿', GB_SCT:'🏴󠁧󠁢󠁳󠁣󠁴󠁿', SCO:'🏴󠁧󠁢󠁳󠁣󠁴󠁿' };
+function flag(code){
+  if(!code) return '❓';
+  const up = String(code).toUpperCase();
+  if(FLAG_OVERRIDE[up]) return FLAG_OVERRIDE[up];
+  if(up.length===2 && /^[A-Z]{2}$/.test(up))
+    return String.fromCodePoint(...[...up].map(c=>0x1F1E6 + c.charCodeAt(0)-65));
+  return '❓';
+}
+
+/* --- normalize a side of a match into {flag,name,pos,level} --- */
+function normLiveSlot(slot, fallbackPos){
+  if(!slot || typeof slot!=='object') return {flag:'❓',name:'TBD',pos:fallbackPos||'',level:'o'};
+  const pos = slot.posCode || fallbackPos || '';
+  if(slot.team && (slot.decided!==false)){
+    const t = slot.team;
+    return { flag: t.flag || flag(t.code), name: t.name || 'TBD', pos, level: t.confidence || 'o' };
+  }
+  // undecided
+  const elig = Array.isArray(slot.eligibleGroups) ? '3 '+slot.eligibleGroups.join('/') : (pos.startsWith('3')?pos:'TBD');
+  return { flag:'❓', name: pos.startsWith('3')||slot.eligibleGroups ? 'Best 3rd' : 'TBD', pos: elig, level:'o' };
+}
+
+/* ---------- validation ---------- */
+function unwrap(r){
+  if(!r) return null;
+  if(r.isError) return null;
+  if(r.structuredContent) return r.structuredContent;
+  try { return JSON.parse(r.content[0].text); } catch(e){ return null; }
+}
+function validRO32(d){
+  const arr = Array.isArray(d) ? d : (d && Array.isArray(d.matches) ? d.matches : null);
+  if(!arr || arr.length!==16) return null;
+  if(!arr.every(m=>m && m.slotA && m.slotB)) return null;
+  return arr;
+}
+
+/* ---------- builders into a uniform match list ---------- */
+function fromSnapshot(){
+  const T=SNAPSHOT.teams;
+  const conv = k => ({flag:T[k][0], name:T[k][1], pos:T[k][2], level:T[k][3]});
+  const mk = arr => arr.map(m=>[conv(m[0]),conv(m[1])]);
+  return { left:mk(SNAPSHOT.left), right:mk(SNAPSHOT.right), note:SNAPSHOT.note };
+}
+function fromLiveRO32(arr){
+  // expect arr items to carry a `match` number 1..16; sort and split
+  const sorted = arr.slice().sort((a,b)=>(a.match||0)-(b.match||0));
+  const norm = m => [normLiveSlot(m.slotA, m.posA), normLiveSlot(m.slotB, m.posB)];
+  return { left: sorted.slice(0,8).map(norm), right: sorted.slice(8,16).map(norm), note:null };
+}
+
+/* ---------- render ---------- */
+function teamRow(t){
+  const tbd = t.name==='Best 3rd' || t.name==='TBD';
+  return `<div class="team"><span class="flag">${t.flag}</span><span class="name${tbd?' tbd':''}">${t.name}</span><span class="pos">${t.pos}</span></div>`;
+}
+function matchLevel(a,b){ if(a.level==='o'||b.level==='o') return 'o'; if(a.level==='c'&&b.level==='c') return 'c'; return 'l'; }
+function card(pair,i){
+  const lv = matchLevel(pair[0],pair[1]);
+  return `<div class="card" data-level="${lv}" style="border-left-color:${COL[lv]}">
+    <div class="mlabel">R32 · Match ${i}</div>${teamRow(pair[0])}<div class="divider"></div>${teamRow(pair[1])}</div>`;
+}
+function render(model){
+  document.getElementById('leftcol').innerHTML  = model.left.map((m,i)=>card(m,i+1)).join('');
+  document.getElementById('rightcol').innerHTML = model.right.map((m,i)=>card(m,i+9)).join('');
+  document.getElementById('note').textContent = model.note || SNAPSHOT.note;
+  renderBracket(model);
+  applyFilter(localStorage.getItem('wc26filter')||'all');
+}
+
+/* ---------- knockout tree (official 2026 wiring) ----------
+   R32 ties M1..M16 (left col = M1..M8, right col = M9..M16) feed forward as
+   consecutive pairs: (M1,M2)→R16, (M1..M4)→QF, (M1..M8)→SF1, all→Final.
+   Official match numbers: R16 89-96, QF 97-100, SF 101/102, Final 104. */
+function bkLeaf(pair,i){
+  const lv = matchLevel(pair[0],pair[1]);
+  return `<div class="bkleaf" data-bk="r32-${i}" style="border-left-color:${COL[lv]}"><span class="mn">M${i+1}</span>`+
+         `<span class="fl">${pair[0].flag}</span><span class="vs">/</span><span class="fl">${pair[1].flag}</span></div>`;
+}
+function bkNode(id,lab,sub){ return `<div class="bknode" data-bk="${id}"><div class="lab">${lab}</div><div class="sub">${sub}</div></div>`; }
+function bkCol(head,body){ return `<div class="bkcol"><div class="bkcolhead">${head}</div><div class="bkcolbody">${body}</div></div>`; }
+function renderBracket(model){
+  const r32 = model.left.concat(model.right);           // M1..M16 in bracket order
+  const colR32 = bkCol('Round of 32', r32.map(bkLeaf).join(''));
+  const r16 = [['M1','M2',89],['M3','M4',90],['M5','M6',93],['M7','M8',94],
+               ['M9','M10',91],['M11','M12',92],['M13','M14',95],['M15','M16',96]];
+  const colR16 = bkCol('Round of 16', r16.map((p,i)=>bkNode('r16-'+i,'Match '+p[2],'W'+p[0]+' · W'+p[1])).join(''));
+  const qf = [['M1–M4',97],['M5–M8',98],['M9–M12',99],['M13–M16',100]];
+  const colQF = bkCol('Quarter-finals', qf.map((q,i)=>bkNode('qf-'+i,'Match '+q[1],'winners '+q[0])).join(''));
+  const colSF = bkCol('Semi-finals',
+    bkNode('sf-0','Match 101','top half · M1–M8')+bkNode('sf-1','Match 102','bottom half · M9–M16'));
+  const colF = `<div class="bkfinal"><div class="bktrophy" data-bk="final-0"><div style="font-size:18px">🏆</div>`+
+    `<div style="font-size:11px;font-weight:600;color:#8a6300">Final · Match 104</div>`+
+    `<div style="font-size:10px;color:#999">W101 vs W102 · Jul 19</div></div></div>`;
+  document.getElementById('bracket').innerHTML =
+    `<svg class="bkconn" id="bkconn"></svg>` + colR32+colR16+colQF+colSF+colF;
+  requestAnimationFrame(drawBracketConnectors);
+}
+/* draw elbow connectors child→parent by measuring rendered node positions */
+function drawBracketConnectors(){
+  const bracket = document.getElementById('bracket');
+  const svg = document.getElementById('bkconn');
+  if(!bracket || !svg) return;
+  const W = bracket.scrollWidth, H = bracket.scrollHeight;
+  svg.setAttribute('width', W); svg.setAttribute('height', H);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const br = bracket.getBoundingClientRect();
+  const pos = id => {
+    const e = bracket.querySelector(`[data-bk="${id}"]`);
+    if(!e) return null;
+    const r = e.getBoundingClientRect();
+    return { lx:r.left-br.left+bracket.scrollLeft, rx:r.right-br.left+bracket.scrollLeft,
+             y:r.top-br.top+bracket.scrollTop + r.height/2 };
+  };
+  const pairs = [];
+  for(let i=0;i<8;i++) pairs.push(['r32-'+(2*i),'r32-'+(2*i+1),'r16-'+i]);
+  for(let i=0;i<4;i++) pairs.push(['r16-'+(2*i),'r16-'+(2*i+1),'qf-'+i]);
+  for(let i=0;i<2;i++) pairs.push(['qf-'+(2*i),'qf-'+(2*i+1),'sf-'+i]);
+  pairs.push(['sf-0','sf-1','final-0']);
+  let d='';
+  for(const [a,b,p] of pairs){
+    const P=pos(p); if(!P) continue;
+    for(const c of [a,b]){
+      const C=pos(c); if(!C) continue;
+      const midX=(C.rx+P.lx)/2;
+      d += `M ${C.rx.toFixed(1)} ${C.y.toFixed(1)} H ${midX.toFixed(1)} V ${P.y.toFixed(1)} H ${P.lx.toFixed(1)} `;
+    }
+  }
+  svg.innerHTML = `<path d="${d}" fill="none" stroke="#d2d2d2" stroke-width="1.4"/>`;
+}
+window.addEventListener('resize', ()=>{ if(document.getElementById('bkconn')) drawBracketConnectors(); });
+function applyFilter(f){
+  localStorage.setItem('wc26filter', f);
+  document.querySelectorAll('.controls button').forEach(b=>b.classList.toggle('active', b.dataset.f===f));
+  document.querySelectorAll('.card').forEach(c=>{
+    const lv=c.dataset.level;
+    c.style.display = (f==='all'||(f==='confirmed'&&lv==='c')||(f==='open'&&lv==='o')) ? '' : 'none';
+  });
+}
+document.querySelectorAll('.controls button').forEach(b=>b.addEventListener('click',()=>applyFilter(b.dataset.f)));
+
+/* ---------- banner ---------- */
+function banner(kind, html){
+  const el=document.getElementById('banner');
+  el.className = 'banner' + (kind==='live'?' live':kind==='warn'?' warn':'');
+  document.getElementById('bannertext').innerHTML = html;
+}
+
+/* ---------- init: live first, verify, else fall back ---------- */
+async function init(){
+  render(fromSnapshot()); // paint immediately so there's never a blank screen
+  const hasMcp = window.cowork && typeof window.cowork.callMcpTool === 'function';
+  if(!hasMcp){
+    banner('warn', `<b>Snapshot mode.</b> No MCP runtime detected — showing saved data from <b>${SNAPSHOT.asOf}</b>. <span class="advice">Connect your World Cup MCP and reopen to go live.</span>`);
+    return;
+  }
+  banner('', 'Fetching live standings…');
+  try{
+    const r = await window.cowork.callMcpTool(TOOL_RO32, {});
+    const data = validRO32(unwrap(r));
+    if(!data){
+      banner('warn', `<b>MCP reachable, data not usable.</b> The tool <code>${TOOL_RO32}</code> returned nothing valid — showing <b>${SNAPSHOT.asOf}</b> snapshot. <span class="advice">Check the tool name constant and the tool's output shape (needs 16 matches, each with slotA/slotB).</span>`);
+      return;
+    }
+    const stale = (!Array.isArray(data) && data.stale) || false;
+    render(fromLiveRO32(data));
+    const now = new Date().toLocaleTimeString();
+    if(stale){
+      banner('warn', `<b>Live, but stale.</b> Provider data is lagging; showing last known values (fetched ${now}). <span class="advice">Refresh later for a fresher pull.</span>`);
+    } else {
+      banner('live', `<b>Live.</b> Fetched ${now} from the World Cup MCP. <span class="advice">Hit Reload anytime to re-pull.</span>`);
+    }
+  }catch(e){
+    banner('warn', `<b>Live fetch failed.</b> ${String(e).slice(0,120)} — showing <b>${SNAPSHOT.asOf}</b> snapshot. <span class="advice">Confirm the MCP is connected and the tool name is correct.</span>`);
+  }
+}
+init();
+</script>
+</body>
+</html>
